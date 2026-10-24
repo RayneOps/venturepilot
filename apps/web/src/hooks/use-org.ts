@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { createBrowserClient } from '@/lib/supabase/client'
+import { createClient } from '@/lib/supabase/client'
 
 interface OrgContext {
   orgId: string | null
@@ -11,7 +11,7 @@ interface OrgContext {
 
 export function useOrg(): OrgContext {
   const [state, setState] = useState<OrgContext>({ orgId: null, userId: null, loading: true })
-  const supabase = createBrowserClient()
+  const supabase = createClient()
 
   useEffect(() => {
     let cancelled = false
