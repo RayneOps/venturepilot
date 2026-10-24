@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 
 from .core.config import settings
 from .core.database import engine, Base
-from .routers import health, tasks, agents, approvals, documents
+from .routers import health, tasks, agents, approvals, documents, chat, meetings
 
 # Import all models so Alembic can discover them
 from .models import identity, tasks as task_models, agents as agent_models
@@ -48,6 +48,8 @@ app.include_router(tasks.router, prefix="/api/v1")
 app.include_router(agents.router, prefix="/api/v1")
 app.include_router(approvals.router, prefix="/api/v1")
 app.include_router(documents.router, prefix="/api/v1")
+app.include_router(chat.router, prefix="/api/v1")
+app.include_router(meetings.router, prefix="/api/v1")
 
 
 @app.exception_handler(Exception)

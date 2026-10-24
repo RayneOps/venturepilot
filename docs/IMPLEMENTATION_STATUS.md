@@ -29,8 +29,8 @@ Last updated: 2026-10-24
 | Approvals engine | ✅ Implemented | |
 | Document upload | ✅ Implemented | Blocked: needs Supabase credentials |
 | Health checks | ✅ Implemented | |
-| Chat API | ⚠️ Deferred | Schema ready; endpoints not yet |
-| Meetings API | ⚠️ Deferred | Schema ready; endpoints not yet |
+| Chat API | ✅ Implemented | Channels + messages CRUD |
+| Meetings API | ✅ Implemented | Create/list meetings, action items |
 | **Database** | | |
 | PostgreSQL schema | ✅ Implemented | initial_schema.sql |
 | Row-level security policies | ✅ Implemented | |

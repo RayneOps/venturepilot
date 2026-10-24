@@ -168,8 +168,12 @@ class Worker:
                 task_id=task_id,
             )
         else:
-            # Generic agent execution
-            result = {"status": "completed", "output": f"Task processed by {agent_role}", "task_id": task_id}
+            from api.agents.specialists import run_specialist
+            result = await run_specialist(
+                role=agent_role,
+                task_description=instructions,
+                organization_id=org_id,
+            )
 
         # Update task status in database
         async with AsyncSessionLocal() as db:
