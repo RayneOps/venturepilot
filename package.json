@@ -1,0 +1,19 @@
+{
+  "name": "venturepilot",
+  "private": true,
+  "version": "0.1.0",
+  "description": "VenturePilot AI — AI-native business operating system and virtual AI founding team",
+  "packageManager": "pnpm@11.21.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "pnpm --filter web dev",
+    "build": "pnpm --filter web build",
+    "lint": "pnpm --filter web lint",
+    "test": "pnpm --filter web test",
+    "api:dev": "cd services/api && python -m uvicorn main:app --reload --port 8000",
+    "worker:dev": "cd services/worker && python worker.py"
+  }
+}

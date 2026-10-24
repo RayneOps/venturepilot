@@ -1,0 +1,54 @@
+# ── Core framework ────────────────────────────────────────────
+fastapi==0.115.12
+uvicorn[standard]==0.34.3
+pydantic==2.11.7
+pydantic-settings==2.9.1
+
+# ── Database ──────────────────────────────────────────────────
+sqlalchemy==2.0.41
+asyncpg==0.30.0
+alembic==1.16.1
+psycopg2-binary==2.9.10
+
+# ── Supabase ──────────────────────────────────────────────────
+supabase==2.15.3
+python-jose[cryptography]==3.5.0
+
+# ── Authentication ────────────────────────────────────────────
+passlib[bcrypt]==1.7.4
+python-multipart==0.0.20
+
+# ── AI / LangChain / LangGraph ────────────────────────────────
+langchain==0.3.25
+langchain-core==0.3.60
+langchain-community==0.3.24
+langgraph==0.4.8
+langchain-anthropic==0.3.15
+langchain-openai==0.3.23
+langchain-google-genai==2.1.5
+
+# ── Vector / Embeddings ───────────────────────────────────────
+pgvector==0.3.6
+
+# ── Background jobs ───────────────────────────────────────────
+pgqueuer==0.17.3
+
+# ── Observability ─────────────────────────────────────────────
+langfuse==2.67.0
+structlog==25.3.0
+
+# ── Document processing ───────────────────────────────────────
+pypdf==5.6.1
+python-docx==1.1.2
+openpyxl==3.1.5
+pillow==11.2.1
+tiktoken==0.9.0
+
+# ── HTTP / utilities ──────────────────────────────────────────
+httpx==0.28.1
+tenacity==9.1.0
+python-dateutil==2.9.0
+pytz==2025.2
+
+# ── Mem0 ─────────────────────────────────────────────────────
+mem0ai==0.1.111
