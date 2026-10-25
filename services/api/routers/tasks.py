@@ -5,7 +5,7 @@ from typing import Optional
 from datetime import datetime, timezone
 
 from ..core.database import get_db
-from ..core.security import get_current_user
+from ..core.security import require_org_member
 from ..models.tasks import Task, TaskRun, TaskEvent, Deliverable
 from ..schemas.tasks import TaskCreate, TaskUpdate, TaskResponse, TaskRunResponse, DeliverableResponse
 
@@ -26,7 +26,7 @@ async def list_tasks(
     limit: int = Query(50, le=200),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(require_org_member),
 ):
     q = select(Task).where(
         Task.organization_id == org_id,
@@ -48,7 +48,7 @@ async def create_task(
     org_id: str = Query(...),
     payload: TaskCreate = ...,
     db: AsyncSession = Depends(get_db),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(require_org_member),
 ):
     task = Task(
         organization_id=org_id,
@@ -78,7 +78,7 @@ async def get_task(
     task_id: str,
     org_id: str = Query(...),
     db: AsyncSession = Depends(get_db),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(require_org_member),
 ):
     result = await db.execute(select(Task).where(Task.id == task_id, Task.deleted_at.is_(None)))
     task = result.scalar_one_or_none()
@@ -94,7 +94,7 @@ async def update_task(
     org_id: str = Query(...),
     payload: TaskUpdate = ...,
     db: AsyncSession = Depends(get_db),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(require_org_member),
 ):
     result = await db.execute(select(Task).where(Task.id == task_id, Task.deleted_at.is_(None)))
     task = result.scalar_one_or_none()
@@ -118,7 +118,7 @@ async def cancel_task(
     task_id: str,
     org_id: str = Query(...),
     db: AsyncSession = Depends(get_db),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(require_org_member),
 ):
     result = await db.execute(select(Task).where(Task.id == task_id, Task.deleted_at.is_(None)))
     task = result.scalar_one_or_none()
@@ -139,7 +139,7 @@ async def get_task_runs(
     task_id: str,
     org_id: str = Query(...),
     db: AsyncSession = Depends(get_db),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(require_org_member),
 ):
     result = await db.execute(select(Task).where(Task.id == task_id))
     task = result.scalar_one_or_none()
@@ -160,7 +160,7 @@ async def get_deliverables(
     task_id: str,
     org_id: str = Query(...),
     db: AsyncSession = Depends(get_db),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(require_org_member),
 ):
     result = await db.execute(select(Task).where(Task.id == task_id))
     task = result.scalar_one_or_none()

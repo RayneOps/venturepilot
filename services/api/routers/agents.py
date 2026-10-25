@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from ..core.database import get_db
-from ..core.security import get_current_user
+from ..core.security import require_org_member
 from ..models.agents import OrganizationAgent
 from ..schemas.agents import AgentEnableRequest, AgentConfigUpdate, AgentResponse
 from ..lib.agent_definitions import AGENT_DEFINITIONS
@@ -21,7 +21,7 @@ async def list_agent_definitions():
 async def list_org_agents(
     org_id: str = Query(...),
     db: AsyncSession = Depends(get_db),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(require_org_member),
 ):
     result = await db.execute(
         select(OrganizationAgent)
@@ -40,7 +40,7 @@ async def enable_agent(
     org_id: str = Query(...),
     payload: AgentEnableRequest = ...,
     db: AsyncSession = Depends(get_db),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(require_org_member),
 ):
     definition = next((d for d in AGENT_DEFINITIONS if d["role"] == role), None)
     if not definition:
@@ -77,7 +77,7 @@ async def update_agent_config(
     org_id: str = Query(...),
     payload: AgentConfigUpdate = ...,
     db: AsyncSession = Depends(get_db),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(require_org_member),
 ):
     result = await db.execute(
         select(OrganizationAgent).where(

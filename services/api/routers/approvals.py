@@ -6,7 +6,7 @@ from typing import Optional
 from pydantic import BaseModel
 
 from ..core.database import get_db
-from ..core.security import get_current_user
+from ..core.security import require_org_member
 from ..models.governance import Approval, AuditEvent
 
 router = APIRouter(prefix="/approvals", tags=["approvals"])
@@ -23,7 +23,7 @@ async def list_approvals(
     status: Optional[str] = None,
     limit: int = Query(50, le=200),
     db: AsyncSession = Depends(get_db),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(require_org_member),
 ):
     q = select(Approval).where(Approval.organization_id == org_id)
     if status:
@@ -41,7 +41,7 @@ async def decide_approval(
     org_id: str = Query(...),
     decision: ApprovalDecision = ...,
     db: AsyncSession = Depends(get_db),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(require_org_member),
 ):
     result = await db.execute(select(Approval).where(Approval.id == approval_id))
     approval = result.scalar_one_or_none()

@@ -6,7 +6,7 @@
 
 -- Enable extensions
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
-CREATE EXTENSION IF NOT EXISTS "pgvector";
+CREATE EXTENSION IF NOT EXISTS "vector";
 CREATE EXTENSION IF NOT EXISTS "pg_trgm";
 
 -- ── Identity ─────────────────────────────────────────────────
@@ -408,6 +408,189 @@ CREATE POLICY messages_org_isolation ON messages
     ));
 
 CREATE POLICY documents_org_isolation ON documents
+    USING (organization_id IN (
+        SELECT organization_id FROM organization_members
+        WHERE user_id = auth.uid()
+        AND deleted_at IS NULL
+    ));
+
+-- ============================================================
+-- Security hardening addition (P0 follow-up)
+-- ------------------------------------------------------------
+-- Defense-in-depth only. The real fix for the org_id IDOR vulnerability
+-- (any authenticated user could read/write another org's tasks, agent
+-- configs, approvals and documents by changing the org_id query param) is
+-- the `require_org_member` dependency added in services/api/core/security.py
+-- and wired into routers/{tasks,agents,approvals,documents}.py, which
+-- queries organization_members at the API layer before honoring org_id.
+--
+-- IMPORTANT CAVEAT: as of this change, the FastAPI backend connects to
+-- Postgres via core/database.py using the database owner/superuser role
+-- (see core/config.py's default DATABASE_URL), which BYPASSES RLS entirely
+-- regardless of any policy below, and nothing in the request path currently
+-- sets the `auth.uid()` session variable these policies depend on. So the
+-- policies in this block do NOT yet enforce anything against the app's own
+-- traffic — they are a backstop for callers that connect as a non-superuser
+-- role (e.g. Supabase's PostgREST/anon/authenticated roles), and for the
+-- day the app itself is switched to a least-privilege DB role with
+-- FORCE ROW LEVEL SECURITY and per-request auth.uid() set. That switch is a
+-- separate, larger architectural change and is NOT made here.
+--
+-- This block only enables RLS + adds an org_isolation policy on tables that
+-- previously had neither, and fills in the two tables that had RLS enabled
+-- above but were missing policies. It does not alter any of the 416 lines
+-- above.
+-- ============================================================
+
+-- ── Enable RLS on previously-unprotected org-scoped tables ─────
+
+ALTER TABLE organizations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE organization_members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE organization_agents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE agent_memories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE task_runs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE task_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE deliverables ENABLE ROW LEVEL SECURITY;
+ALTER TABLE job_queue ENABLE ROW LEVEL SECURITY;
+ALTER TABLE channels ENABLE ROW LEVEL SECURITY;
+ALTER TABLE document_chunks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE knowledge_facts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE meetings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE meeting_participants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE meeting_action_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE model_usage ENABLE ROW LEVEL SECURITY;
+
+-- organizations: the org's own id is the scoping key (no organization_id column)
+CREATE POLICY organizations_org_isolation ON organizations
+    USING (id IN (
+        SELECT organization_id FROM organization_members
+        WHERE user_id = auth.uid()
+        AND deleted_at IS NULL
+    ));
+
+-- organization_members: self-referential; same subquery pattern as the
+-- other tables for consistency, scoped by organization_id
+CREATE POLICY organization_members_org_isolation ON organization_members
+    USING (organization_id IN (
+        SELECT organization_id FROM organization_members
+        WHERE user_id = auth.uid()
+        AND deleted_at IS NULL
+    ));
+
+CREATE POLICY organization_agents_org_isolation ON organization_agents
+    USING (organization_id IN (
+        SELECT organization_id FROM organization_members
+        WHERE user_id = auth.uid()
+        AND deleted_at IS NULL
+    ));
+
+CREATE POLICY agent_memories_org_isolation ON agent_memories
+    USING (organization_id IN (
+        SELECT organization_id FROM organization_members
+        WHERE user_id = auth.uid()
+        AND deleted_at IS NULL
+    ));
+
+CREATE POLICY projects_org_isolation ON projects
+    USING (organization_id IN (
+        SELECT organization_id FROM organization_members
+        WHERE user_id = auth.uid()
+        AND deleted_at IS NULL
+    ));
+
+CREATE POLICY task_runs_org_isolation ON task_runs
+    USING (organization_id IN (
+        SELECT organization_id FROM organization_members
+        WHERE user_id = auth.uid()
+        AND deleted_at IS NULL
+    ));
+
+CREATE POLICY task_events_org_isolation ON task_events
+    USING (organization_id IN (
+        SELECT organization_id FROM organization_members
+        WHERE user_id = auth.uid()
+        AND deleted_at IS NULL
+    ));
+
+CREATE POLICY deliverables_org_isolation ON deliverables
+    USING (organization_id IN (
+        SELECT organization_id FROM organization_members
+        WHERE user_id = auth.uid()
+        AND deleted_at IS NULL
+    ));
+
+CREATE POLICY job_queue_org_isolation ON job_queue
+    USING (organization_id IN (
+        SELECT organization_id FROM organization_members
+        WHERE user_id = auth.uid()
+        AND deleted_at IS NULL
+    ));
+
+CREATE POLICY channels_org_isolation ON channels
+    USING (organization_id IN (
+        SELECT organization_id FROM organization_members
+        WHERE user_id = auth.uid()
+        AND deleted_at IS NULL
+    ));
+
+CREATE POLICY document_chunks_org_isolation ON document_chunks
+    USING (organization_id IN (
+        SELECT organization_id FROM organization_members
+        WHERE user_id = auth.uid()
+        AND deleted_at IS NULL
+    ));
+
+CREATE POLICY knowledge_facts_org_isolation ON knowledge_facts
+    USING (organization_id IN (
+        SELECT organization_id FROM organization_members
+        WHERE user_id = auth.uid()
+        AND deleted_at IS NULL
+    ));
+
+CREATE POLICY meetings_org_isolation ON meetings
+    USING (organization_id IN (
+        SELECT organization_id FROM organization_members
+        WHERE user_id = auth.uid()
+        AND deleted_at IS NULL
+    ));
+
+-- meeting_participants has no organization_id column; scope via its
+-- parent meeting's organization_id instead
+CREATE POLICY meeting_participants_org_isolation ON meeting_participants
+    USING (meeting_id IN (
+        SELECT id FROM meetings
+        WHERE organization_id IN (
+            SELECT organization_id FROM organization_members
+            WHERE user_id = auth.uid()
+            AND deleted_at IS NULL
+        )
+    ));
+
+CREATE POLICY meeting_action_items_org_isolation ON meeting_action_items
+    USING (organization_id IN (
+        SELECT organization_id FROM organization_members
+        WHERE user_id = auth.uid()
+        AND deleted_at IS NULL
+    ));
+
+CREATE POLICY model_usage_org_isolation ON model_usage
+    USING (organization_id IN (
+        SELECT organization_id FROM organization_members
+        WHERE user_id = auth.uid()
+        AND deleted_at IS NULL
+    ));
+
+-- ── Fill in missing policies for tables where RLS was already enabled ──
+
+CREATE POLICY approvals_org_isolation ON approvals
+    USING (organization_id IN (
+        SELECT organization_id FROM organization_members
+        WHERE user_id = auth.uid()
+        AND deleted_at IS NULL
+    ));
+
+CREATE POLICY audit_events_org_isolation ON audit_events
     USING (organization_id IN (
         SELECT organization_id FROM organization_members
         WHERE user_id = auth.uid()

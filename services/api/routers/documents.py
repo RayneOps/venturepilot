@@ -7,7 +7,7 @@ import os
 import uuid
 
 from ..core.database import get_db
-from ..core.security import get_current_user
+from ..core.security import require_org_member
 from ..core.config import settings
 from ..models.documents import Document
 
@@ -29,7 +29,7 @@ async def list_documents(
     limit: int = Query(50, le=200),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(require_org_member),
 ):
     q = select(Document).where(
         Document.organization_id == org_id,
@@ -51,7 +51,7 @@ async def upload_document(
     folder: Optional[str] = Form(None),
     description: Optional[str] = Form(None),
     db: AsyncSession = Depends(get_db),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(require_org_member),
 ):
     # Validate extension
     ext = os.path.splitext(file.filename or "")[1].lstrip(".").lower()
@@ -104,7 +104,7 @@ async def delete_document(
     doc_id: str,
     org_id: str = Query(...),
     db: AsyncSession = Depends(get_db),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(require_org_member),
 ):
     result = await db.execute(select(Document).where(Document.id == doc_id))
     doc = result.scalar_one_or_none()
