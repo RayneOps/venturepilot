@@ -117,8 +117,12 @@ def build_agent_graph(
     system_prompt_override: Optional[str] = None,
     max_tool_calls: int = 25,
     budget_usd: float = 10.0,
-) -> StateGraph:
-    """Build a LangGraph workflow for a specific agent role."""
+) -> Any:
+    """Build a LangGraph workflow for a specific agent role.
+
+    Returns a *compiled* graph (the result of `.compile()`), since only a
+    compiled graph exposes `.ainvoke()`/`.invoke()`.
+    """
     definition = next((d for d in AGENT_DEFINITIONS if d["role"] == role), None)
     if not definition:
         raise ValueError(f"Unknown agent role: {role}")
@@ -174,4 +178,4 @@ def build_agent_graph(
     workflow.set_entry_point("think")
     workflow.add_conditional_edges("think", should_continue)
 
-    return workflow
+    return workflow.compile()

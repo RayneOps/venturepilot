@@ -161,6 +161,8 @@ class Worker:
 
         log.info("Executing agent task", task_id=task_id, agent_role=agent_role)
 
+        started_at = datetime.now(timezone.utc)
+
         if agent_role == "chief_of_staff":
             result = await run_chief_of_staff(
                 founder_request=instructions,
@@ -173,22 +175,88 @@ class Worker:
                 role=agent_role,
                 task_description=instructions,
                 organization_id=org_id,
+                task_id=task_id,
             )
 
-        # Update task status in database
+        ended_at = datetime.now(timezone.utc)
+        succeeded = result.get("status") == "completed"
+
+        # Update task status and persist execution records
         async with AsyncSessionLocal() as db:
-            from api.models.tasks import Task, TaskEvent, TaskRun
-            from api.models.governance import AuditEvent
+            from api.models.tasks import Task, TaskEvent, TaskRun, Deliverable
+            from api.models.agents import OrganizationAgent
+            from api.lib.agent_definitions import AGENT_DEFINITIONS
 
             # Update task
             await db.execute(
                 text("UPDATE tasks SET status = :status, updated_at = :now WHERE id = :id"),
                 {
-                    "status": "completed" if result["status"] == "completed" else "failed",
-                    "now": datetime.now(timezone.utc),
+                    "status": "completed" if succeeded else "failed",
+                    "now": ended_at,
                     "id": task_id,
                 },
             )
+
+            definition = next((d for d in AGENT_DEFINITIONS if d["role"] == agent_role), None)
+            agent_name = definition["name"] if definition else agent_role
+
+            # Resolve the agent_id a TaskRun/Deliverable should be attributed
+            # to: prefer the task's own assignment, else the org's
+            # configured agent for this role, creating one if it doesn't
+            # exist yet (mirrors routers/agents.py's enable_agent behavior).
+            agent_id = None
+            task_row = (
+                await db.execute(select(Task).where(Task.id == task_id))
+            ).scalar_one_or_none()
+            if task_row and task_row.assigned_agent_id:
+                agent_id = task_row.assigned_agent_id
+            else:
+                org_agent = (
+                    await db.execute(
+                        select(OrganizationAgent).where(
+                            OrganizationAgent.organization_id == org_id,
+                            OrganizationAgent.role == agent_role,
+                        )
+                    )
+                ).scalar_one_or_none()
+                if not org_agent:
+                    org_agent = OrganizationAgent(
+                        organization_id=org_id,
+                        role=agent_role,
+                        name=agent_name,
+                        is_enabled=True,
+                    )
+                    db.add(org_agent)
+                    await db.flush()
+                agent_id = org_agent.id
+
+            # Record the execution as a TaskRun
+            db.add(
+                TaskRun(
+                    task_id=task_id,
+                    agent_id=agent_id,
+                    organization_id=org_id,
+                    status="completed" if succeeded else "failed",
+                    started_at=started_at,
+                    ended_at=ended_at,
+                    tool_calls=result.get("tool_calls_made", 0),
+                    error=None if succeeded else (result.get("output") or "Task execution failed"),
+                    output_summary=(result.get("output") or "")[:2000] if succeeded else None,
+                )
+            )
+
+            # Persist the agent's output as a Deliverable on success
+            if succeeded and result.get("output"):
+                db.add(
+                    Deliverable(
+                        task_id=task_id,
+                        organization_id=org_id,
+                        title=f"{agent_name} output",
+                        type="report",
+                        content=result.get("output"),
+                        created_at=ended_at,
+                    )
+                )
 
             # Add task event
             event = TaskEvent(
@@ -196,7 +264,7 @@ class Worker:
                 organization_id=org_id,
                 event_type="agent_execution_completed",
                 message=result.get("output", "Task execution finished"),
-                created_at=datetime.now(timezone.utc),
+                created_at=ended_at,
             )
             db.add(event)
             await db.commit()
