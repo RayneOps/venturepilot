@@ -1,10 +1,14 @@
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 from jose import JWTError, jwt
-from fastapi import HTTPException, Depends, status
+from fastapi import HTTPException, Depends, Query, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from sqlalchemy import select, and_
+from sqlalchemy.ext.asyncio import AsyncSession
 from supabase import create_client, Client
 from .config import settings
+from .database import get_db
+from ..models.identity import OrganizationMember
 
 bearer_scheme = HTTPBearer()
 
@@ -39,10 +43,29 @@ async def get_current_user(
 
 
 async def require_org_member(
+    org_id: str = Query(...),
     user: dict = Depends(get_current_user),
-    org_id: str = None,
+    db: AsyncSession = Depends(get_db),
 ) -> dict:
-    """Check the user belongs to the requested organization."""
-    # In production: query organization_members table
-    # For now: trust the user's JWT claims
+    """Verify the authenticated user is actually a member of the org_id they
+    are requesting, by querying the organization_members table.
+
+    This is a FastAPI dependency: add it (in place of `get_current_user`) to
+    any endpoint that accepts `org_id` as a query parameter, following the
+    same pattern already used by `routers/chat.py` (`_require_org_access`)
+    and `routers/meetings.py` (`_require_org_access`). Without this check, a
+    client-supplied `org_id` is trusted on faith, letting any authenticated
+    user read or write another organization's data simply by changing the
+    query parameter.
+    """
+    result = await db.execute(
+        select(OrganizationMember).where(
+            and_(
+                OrganizationMember.user_id == user["id"],
+                OrganizationMember.organization_id == org_id,
+            )
+        )
+    )
+    if not result.scalar_one_or_none():
+        raise HTTPException(status_code=403, detail="Not a member of this organization")
     return user
