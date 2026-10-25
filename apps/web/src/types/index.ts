@@ -63,7 +63,7 @@ export interface Agent {
   is_enabled: boolean;
   status: AgentStatus;
   current_task_count: number;
-  model_config: ModelConfig;
+  model_settings: ModelConfig;
 }
 
 export interface ModelConfig {

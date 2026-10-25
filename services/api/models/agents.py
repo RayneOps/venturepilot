@@ -16,7 +16,7 @@ class OrganizationAgent(Base, TimestampMixin):
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     is_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     system_prompt_override: Mapped[Optional[str]] = mapped_column(Text)
-    model_config: Mapped[Optional[dict]] = mapped_column(JSON)  # provider, model, temperature, max_tokens
+    model_settings: Mapped[Optional[dict]] = mapped_column("model_config", JSON)  # provider, model, temperature, max_tokens
     tool_allowlist: Mapped[Optional[list]] = mapped_column(JSON)
     budget_usd_per_month: Mapped[Optional[float]] = mapped_column(Float)
     escalation_rules: Mapped[Optional[dict]] = mapped_column(JSON)
