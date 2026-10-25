@@ -73,6 +73,23 @@ export interface ModelConfig {
   max_tokens: number;
 }
 
+// Matches AgentResponse in services/api/routers/agents.py — this is the
+// per-organization enablement record. Unlike `Agent` above, the backend does
+// not return department/description/capabilities/avatar metadata; that
+// static catalog data lives in `@/lib/agent-definitions` and is merged with
+// this record client-side by `role`.
+export interface OrgAgent {
+  id: string;
+  organization_id: string;
+  role: AgentRole;
+  name: string;
+  is_enabled: boolean;
+  model_config?: Record<string, unknown> | null;
+  tool_allowlist?: string[] | null;
+  budget_usd_per_month?: number | null;
+  created_at: string;
+}
+
 // ─── Tasks ─────────────────────────────────────────────────────────────────
 
 export type TaskStatus =
@@ -162,28 +179,28 @@ export interface Deliverable {
 
 // ─── Messages & Chat ───────────────────────────────────────────────────────
 
+// Matches ChannelResponse in services/api/routers/chat.py — the backend does
+// not return `type`/`is_private`/`member_count`/`last_message_at`.
 export interface Channel {
   id: string;
   organization_id: string;
   name: string;
   description?: string;
-  type: "general" | "department" | "direct";
-  is_private: boolean;
-  member_count: number;
-  last_message_at?: string;
+  channel_type: string;
+  created_at: string;
 }
 
+// Matches MessageResponse in services/api/routers/chat.py — the backend does
+// not return `sender_name`, `attachments`, or `is_streaming`.
 export interface Message {
   id: string;
   channel_id: string;
   sender_id: string;
   sender_type: "user" | "agent";
-  sender_name: string;
-  sender_avatar?: string;
   content: string;
-  attachments?: MessageAttachment[];
+  message_type: string;
+  parent_message_id?: string;
   created_at: string;
-  is_streaming?: boolean;
 }
 
 export interface MessageAttachment {
@@ -222,22 +239,24 @@ export type MeetingStatus =
   | "completed"
   | "cancelled";
 
+// Matches MeetingResponse in services/api/routers/meetings.py — the backend
+// does not return `duration_minutes`, `facilitator_agent_id`, `livekit_room`,
+// `participants`, `transcript_url`, or embedded `action_items` (those are
+// fetched separately via /meetings/organizations/{org_id}/meetings/{id}/action-items).
+// The agenda field is also named `agenda`, not `agenda_items`.
 export interface Meeting {
   id: string;
   organization_id: string;
   title: string;
   description?: string;
+  meeting_type: string;
   status: MeetingStatus;
   scheduled_at: string;
-  duration_minutes: number;
-  facilitator_agent_id?: string;
-  livekit_room?: string;
-  participants: MeetingParticipant[];
-  agenda_items: string[];
-  transcript_url?: string;
+  started_at?: string;
+  ended_at?: string;
+  agenda?: string[];
   summary?: string;
-  decisions: string[];
-  action_items: MeetingActionItem[];
+  decisions?: string[];
   created_at: string;
 }
 
@@ -252,13 +271,16 @@ export interface MeetingParticipant {
   left_at?: string;
 }
 
+// Matches ActionItemResponse in services/api/routers/meetings.py.
 export interface MeetingActionItem {
   id: string;
+  meeting_id: string;
   description: string;
-  assigned_agent_id?: string;
+  assignee_type: "agent" | "human";
+  assignee_id?: string;
   due_date?: string;
-  task_id?: string;
-  status: "pending" | "accepted" | "rejected";
+  status: string;
+  created_at: string;
 }
 
 // ─── Approvals ─────────────────────────────────────────────────────────────

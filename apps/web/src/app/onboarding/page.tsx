@@ -8,6 +8,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AGENT_DEFINITIONS } from "@/lib/agent-definitions";
 import { cn } from "@/lib/utils";
+import { useOrg } from "@/hooks/use-org";
+import { useEnableAgent } from "@/hooks/use-agents";
+import { useCreateTask } from "@/hooks/use-tasks";
 
 const INDUSTRIES = ["Technology", "E-commerce", "Healthcare", "Finance", "Education", "Media", "Real Estate", "Food & Beverage", "Professional Services", "Other"];
 const STAGES = ["Idea", "Pre-seed", "Seed", "Series A", "Series B", "Growth", "Established"];
@@ -16,6 +19,9 @@ const STEPS = ["Profile", "Company", "Goals", "Team", "First Mission"];
 
 export default function OnboardingPage() {
   const router = useRouter();
+  const { orgId } = useOrg();
+  const enableAgent = useEnableAgent(orgId ?? "");
+  const createTask = useCreateTask(orgId ?? "");
   const [step, setStep] = useState(0);
   const [loading, setLoading] = useState(false);
 
@@ -38,9 +44,35 @@ export default function OnboardingPage() {
 
   const handleFinish = async () => {
     setLoading(true);
-    // In production: call API to save onboarding data and create first task
-    await new Promise((r) => setTimeout(r, 1500));
-    router.push("/command-center");
+    try {
+      if (orgId) {
+        // Persist the agents the founder selected. `useOrg()` derives `orgId`
+        // from user_metadata.organization_id set at signup — there is no
+        // organization-creation endpoint to call here, so this just enables
+        // the agents and creates the first task against the org that
+        // already exists.
+        await Promise.all(
+          Array.from(selectedAgents).map((role) =>
+            enableAgent.mutateAsync({ role, enabled: true })
+          )
+        );
+
+        if (firstMission.trim()) {
+          await createTask.mutateAsync({
+            title: firstMission.trim().slice(0, 120),
+            description: firstMission.trim(),
+            priority: "high",
+          });
+        }
+      }
+    } catch (err) {
+      // Non-fatal: the founder can still reach the workspace and retry
+      // enabling agents / creating tasks from there.
+      console.error("Failed to persist onboarding selections", err);
+    } finally {
+      setLoading(false);
+      router.push("/command-center");
+    }
   };
 
   const canContinue = () => {

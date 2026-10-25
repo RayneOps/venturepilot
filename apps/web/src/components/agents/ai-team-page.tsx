@@ -1,41 +1,60 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { AGENT_DEFINITIONS } from "@/lib/agent-definitions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { useOrg } from "@/hooks/use-org";
+import { useOrgAgents, useEnableAgent } from "@/hooks/use-agents";
 import {
   Wrench,
   Brain,
   BarChart2,
   MessageSquare,
   Settings,
+  Loader,
   ChevronRight,
 } from "lucide-react";
 
 const DEPARTMENTS = ["All", "Executive", "Research", "Product", "Engineering", "Design", "Marketing", "Growth", "Finance", "Sales", "Legal"];
 
 export function AITeamPage() {
+  const { orgId } = useOrg();
   const [selectedDept, setSelectedDept] = useState("All");
-  const [enabledAgents, setEnabledAgents] = useState<Set<string>>(
-    new Set(["chief_of_staff"])
-  );
+
+  const { data: orgAgents, isLoading } = useOrgAgents(orgId ?? undefined);
+  const enableAgent = useEnableAgent(orgId ?? "");
+
+  // Map role -> live org-agent record (only roles the org has explicitly
+  // toggled on/off will have a record; chief_of_staff is always treated as
+  // enabled since it's the core, non-toggleable agent).
+  const orgAgentsByRole = useMemo(() => {
+    const map: Record<string, { id: string; is_enabled: boolean }> = {};
+    (orgAgents ?? []).forEach((a) => {
+      map[a.role] = { id: a.id, is_enabled: a.is_enabled };
+    });
+    return map;
+  }, [orgAgents]);
+
+  const isAgentEnabled = (role: string) => {
+    if (role === "chief_of_staff") return true;
+    return orgAgentsByRole[role]?.is_enabled ?? false;
+  };
 
   const filtered = AGENT_DEFINITIONS.filter(
     (a) => selectedDept === "All" || a.department === selectedDept
   );
 
   const toggleAgent = (role: string) => {
-    if (role === "chief_of_staff") return; // Chief of Staff always enabled
-    setEnabledAgents((prev) => {
-      const next = new Set(prev);
-      if (next.has(role)) next.delete(role);
-      else next.add(role);
-      return next;
-    });
+    if (role === "chief_of_staff" || !orgId) return;
+    const currentlyEnabled = isAgentEnabled(role);
+    enableAgent.mutate({ role, enabled: !currentlyEnabled });
   };
+
+  const enabledDefinitions = AGENT_DEFINITIONS.filter((a) => isAgentEnabled(a.role));
+  const departmentsCovered = new Set(enabledDefinitions.map((a) => a.department)).size;
 
   return (
     <div className="space-y-6">
@@ -60,7 +79,7 @@ export function AITeamPage() {
       {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white rounded-lg border p-4">
-          <p className="text-2xl font-bold text-slate-900">{enabledAgents.size}</p>
+          <p className="text-2xl font-bold text-slate-900">{enabledDefinitions.length}</p>
           <p className="text-xs text-slate-500 mt-0.5">Agents enabled</p>
         </div>
         <div className="bg-white rounded-lg border p-4">
@@ -68,20 +87,29 @@ export function AITeamPage() {
           <p className="text-xs text-slate-500 mt-0.5">Available agents</p>
         </div>
         <div className="bg-white rounded-lg border p-4">
-          <p className="text-2xl font-bold text-slate-900">3</p>
+          <p className="text-2xl font-bold text-slate-900">{enabledDefinitions.length}</p>
           <p className="text-xs text-slate-500 mt-0.5">Currently active</p>
         </div>
         <div className="bg-white rounded-lg border p-4">
-          <p className="text-2xl font-bold text-slate-900">7</p>
+          <p className="text-2xl font-bold text-slate-900">{departmentsCovered}</p>
           <p className="text-xs text-slate-500 mt-0.5">Departments covered</p>
         </div>
       </div>
 
+      {isLoading && (
+        <div className="flex items-center justify-center py-6 text-slate-400">
+          <Loader className="w-5 h-5 animate-spin mr-2" />
+          Loading your AI team...
+        </div>
+      )}
+
       {/* Agent cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {filtered.map((agent) => {
-          const isEnabled = enabledAgents.has(agent.role);
+          const isEnabled = isAgentEnabled(agent.role);
           const isCore = agent.is_core;
+          const isToggling =
+            enableAgent.isPending && enableAgent.variables?.role === agent.role;
 
           return (
             <Card
@@ -113,8 +141,9 @@ export function AITeamPage() {
                       {!isCore && (
                         <button
                           onClick={() => toggleAgent(agent.role)}
+                          disabled={isToggling || !orgId}
                           className={cn(
-                            "w-10 h-5 rounded-full transition-colors relative flex-shrink-0",
+                            "w-10 h-5 rounded-full transition-colors relative flex-shrink-0 disabled:opacity-50",
                             isEnabled ? "bg-emerald-500" : "bg-slate-200"
                           )}
                           aria-label={isEnabled ? "Disable agent" : "Enable agent"}

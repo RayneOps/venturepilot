@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
-import type { Approval } from "@/types";
+import React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { formatDateTime, formatRelativeTime } from "@/lib/utils";
+import { useOrg } from "@/hooks/use-org";
+import { useApprovals, useDecideApproval } from "@/hooks/use-approvals";
 import {
   AlertTriangle,
   CheckCircle,
@@ -14,45 +15,9 @@ import {
   Shield,
   Activity,
   Zap,
+  Loader,
   ExternalLink,
 } from "lucide-react";
-
-const MOCK_APPROVALS: Approval[] = [
-  {
-    id: "1",
-    organization_id: "org-1",
-    requesting_agent_id: "agent-finance",
-    requesting_agent_name: "Finance Analyst",
-    operation_type: "generate_financial_model",
-    operation_description: "Create a comprehensive financial model with 3-year revenue projections",
-    operation_parameters: { model_type: "saas", years: 3, scenarios: ["base", "optimistic", "pessimistic"] },
-    target: "Financial Model — Pricing Strategy v1",
-    reason: "Required to complete the pricing strategy analysis requested in task #3",
-    risk_level: "low",
-    estimated_cost_usd: 0.85,
-    status: "pending",
-    expires_at: new Date(Date.now() + 86400000).toISOString(),
-    created_at: new Date(Date.now() - 1800000).toISOString(),
-  },
-  {
-    id: "2",
-    organization_id: "org-1",
-    requesting_agent_id: "agent-market-research",
-    requesting_agent_name: "Market Researcher",
-    operation_type: "web_research",
-    operation_description: "Access 5 competitor websites to collect pricing and feature data",
-    operation_parameters: { urls: ["competitor1.com", "competitor2.com", "competitor3.com", "competitor4.com", "competitor5.com"], depth: "surface" },
-    target: "Competitor Analysis Task",
-    reason: "Public competitor information needed for market analysis report",
-    risk_level: "low",
-    estimated_cost_usd: 0.12,
-    status: "approved",
-    expires_at: new Date(Date.now() + 3600000).toISOString(),
-    reviewed_by: "user-1",
-    reviewed_at: new Date(Date.now() - 3600000).toISOString(),
-    created_at: new Date(Date.now() - 7200000).toISOString(),
-  },
-];
 
 const MOCK_ACTIVITY = [
   { id: "a1", actor: "Market Researcher", event: "completed task", detail: "Competitor analysis with 5 sources verified", time: new Date(Date.now() - 900000).toISOString(), type: "success" },
@@ -71,27 +36,19 @@ const RISK_CONFIG = {
 };
 
 export function ApprovalsPage() {
-  const [approvals, setApprovals] = useState(MOCK_APPROVALS);
-  const pending = approvals.filter((a) => a.status === "pending");
+  const { orgId } = useOrg();
+  const { data: approvals, isLoading, isError } = useApprovals(orgId ?? undefined);
+  const decideApproval = useDecideApproval(orgId ?? "");
+
+  const allApprovals = approvals ?? [];
+  const pending = allApprovals.filter((a) => a.status === "pending");
 
   const handleApprove = (id: string) => {
-    setApprovals((prev) =>
-      prev.map((a) =>
-        a.id === id
-          ? { ...a, status: "approved" as const, reviewed_at: new Date().toISOString() }
-          : a
-      )
-    );
+    decideApproval.mutate({ approvalId: id, approved: true });
   };
 
   const handleReject = (id: string) => {
-    setApprovals((prev) =>
-      prev.map((a) =>
-        a.id === id
-          ? { ...a, status: "rejected" as const, reviewed_at: new Date().toISOString(), rejection_reason: "Declined by founder" }
-          : a
-      )
-    );
+    decideApproval.mutate({ approvalId: id, approved: false, rejectionReason: "Declined by founder" });
   };
 
   return (
@@ -106,7 +63,21 @@ export function ApprovalsPage() {
           )}
         </div>
 
-        {approvals.map((approval) => {
+        {isLoading && (
+          <div className="flex items-center justify-center py-10 text-slate-400">
+            <Loader className="w-5 h-5 animate-spin mr-2" />
+            Loading approvals...
+          </div>
+        )}
+
+        {isError && (
+          <div className="text-center py-10 text-slate-400">
+            <AlertTriangle className="w-8 h-8 mx-auto mb-2 opacity-40" />
+            <p className="text-sm">Couldn&apos;t load approvals. Try refreshing the page.</p>
+          </div>
+        )}
+
+        {!isLoading && !isError && allApprovals.map((approval) => {
           const riskCfg = RISK_CONFIG[approval.risk_level];
           return (
             <Card key={approval.id} className={approval.status === "pending" ? "border-amber-200" : ""}>
@@ -187,7 +158,7 @@ export function ApprovalsPage() {
           );
         })}
 
-        {pending.length === 0 && (
+        {!isLoading && !isError && pending.length === 0 && (
           <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-6 text-center">
             <CheckCircle className="w-8 h-8 text-emerald-500 mx-auto mb-2" />
             <p className="text-sm font-medium text-emerald-700">All caught up!</p>
