@@ -11,7 +11,7 @@ from .routers import health, tasks, agents, approvals, documents, chat, meetings
 
 # Import all models so Alembic can discover them
 from .models import identity, tasks as task_models, agents as agent_models
-from .models import communication, documents as doc_models, meetings, governance
+from .models import communication, documents as doc_models, meetings as meeting_models, governance
 
 log = structlog.get_logger()
 

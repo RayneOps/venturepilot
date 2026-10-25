@@ -6,7 +6,8 @@ from datetime import datetime, timezone
 
 from ..core.database import get_db
 from ..core.security import require_org_member
-from ..models.tasks import Task, TaskRun, TaskEvent, Deliverable
+from ..models.tasks import Task, TaskRun, TaskEvent, Deliverable, JobQueue
+from ..models.agents import OrganizationAgent
 from ..schemas.tasks import TaskCreate, TaskUpdate, TaskResponse, TaskRunResponse, DeliverableResponse
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -59,6 +60,36 @@ async def create_task(
     await db.commit()
     await db.refresh(task)
 
+    # Resolve which agent role should execute this task: the assigned
+    # agent's role if one was set, else the Chief of Staff (who can at
+    # least triage/respond) as a safe default.
+    agent_role = "chief_of_staff"
+    if task.assigned_agent_id:
+        agent_result = await db.execute(
+            select(OrganizationAgent).where(OrganizationAgent.id == task.assigned_agent_id)
+        )
+        org_agent = agent_result.scalar_one_or_none()
+        if org_agent:
+            agent_role = org_agent.role
+
+    # Queue the task for the worker. Without this insert, a created task
+    # never reaches job_queue and the worker's claim loop never sees it.
+    job = JobQueue(
+        organization_id=org_id,
+        task_id=task.id,
+        job_type="execute_agent_task",
+        payload={
+            "agent_role": agent_role,
+            "instructions": task.instructions or task.description or task.title,
+            "task_id": task.id,
+        },
+        idempotency_key=task.id,
+        created_at=datetime.now(timezone.utc),
+    )
+    db.add(job)
+
+    task.status = "queued"
+
     # Log audit event
     event = TaskEvent(
         task_id=task.id,
@@ -69,6 +100,7 @@ async def create_task(
     )
     db.add(event)
     await db.commit()
+    await db.refresh(task)
 
     return task
 
