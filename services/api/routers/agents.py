@@ -90,8 +90,8 @@ async def update_agent_config(
     if not agent:
         raise HTTPException(status_code=404, detail="Agent not configured for this organization")
 
-    if payload.model_config_:
-        agent.model_config = payload.model_config_
+    if payload.model_settings:
+        agent.model_settings = payload.model_settings
     if payload.system_prompt_override is not None:
         agent.system_prompt_override = payload.system_prompt_override
     if payload.tool_allowlist is not None:
