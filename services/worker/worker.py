@@ -258,12 +258,15 @@ class Worker:
                     )
                 )
 
-            # Add task event
+            # Add task event. `.get("output", default)` only falls back when
+            # the key is missing, not when it's present but None (e.g. a
+            # failed run whose state never set an output) — use `or` so a
+            # failure can't violate task_events.message's NOT NULL.
             event = TaskEvent(
                 task_id=task_id,
                 organization_id=org_id,
                 event_type="agent_execution_completed",
-                message=result.get("output", "Task execution finished"),
+                message=result.get("output") or result.get("error") or "Task execution finished",
                 created_at=ended_at,
             )
             db.add(event)
