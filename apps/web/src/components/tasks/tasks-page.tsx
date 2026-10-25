@@ -1,12 +1,15 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { cn, formatRelativeTime } from "@/lib/utils";
 import type { Task, TaskStatus } from "@/types";
+import { useOrg } from "@/hooks/use-org";
+import { useTasks } from "@/hooks/use-tasks";
+import { useOrgAgents } from "@/hooks/use-agents";
 import {
   Loader,
   CheckCircle,
@@ -19,100 +22,6 @@ import {
   RefreshCw,
   X,
 } from "lucide-react";
-
-const MOCK_TASKS: Task[] = [
-  {
-    id: "1",
-    organization_id: "org-1",
-    title: "Research 5 competitors and compare pricing strategies",
-    description: "Conduct a comprehensive analysis of the top 5 competitors in the market, comparing their pricing models, features, and positioning.",
-    status: "running",
-    priority: "high",
-    assigned_agent_id: "agent-market-research",
-    project_id: "proj-1",
-    created_by: "user-1",
-    created_at: new Date(Date.now() - 86400000).toISOString(),
-    updated_at: new Date(Date.now() - 600000).toISOString(),
-    run_count: 1,
-    deliverables: [],
-  },
-  {
-    id: "2",
-    organization_id: "org-1",
-    title: "Develop Q3 business strategy and OKRs",
-    description: "Create a comprehensive business strategy for Q3 including clear OKRs aligned with company goals.",
-    status: "completed",
-    priority: "critical",
-    assigned_agent_id: "agent-strategy",
-    project_id: "proj-1",
-    completed_at: new Date(Date.now() - 3600000).toISOString(),
-    created_by: "user-1",
-    created_at: new Date(Date.now() - 172800000).toISOString(),
-    updated_at: new Date(Date.now() - 3600000).toISOString(),
-    run_count: 2,
-    deliverables: [
-      { id: "d1", task_id: "2", title: "Q3 Strategy Document", type: "plan", created_at: new Date(Date.now() - 3600000).toISOString() }
-    ],
-  },
-  {
-    id: "3",
-    organization_id: "org-1",
-    title: "Build financial model for pricing proposal",
-    description: "Develop a detailed financial model to support the pricing strategy recommendations.",
-    status: "waiting_approval",
-    priority: "high",
-    assigned_agent_id: "agent-finance",
-    created_by: "user-1",
-    created_at: new Date(Date.now() - 43200000).toISOString(),
-    updated_at: new Date(Date.now() - 1800000).toISOString(),
-    run_count: 1,
-    deliverables: [],
-  },
-  {
-    id: "4",
-    organization_id: "org-1",
-    title: "Create product requirements for v2 features",
-    description: "Document requirements and user stories for the planned v2 feature set.",
-    status: "queued",
-    priority: "medium",
-    assigned_agent_id: "agent-pm",
-    created_by: "user-1",
-    created_at: new Date(Date.now() - 7200000).toISOString(),
-    updated_at: new Date(Date.now() - 7200000).toISOString(),
-    run_count: 0,
-    deliverables: [],
-  },
-  {
-    id: "5",
-    organization_id: "org-1",
-    title: "Analyze target customer segments",
-    description: "Identify and characterize the primary customer segments for the product.",
-    status: "completed",
-    priority: "medium",
-    assigned_agent_id: "agent-market-research",
-    completed_at: new Date(Date.now() - 86400000).toISOString(),
-    created_by: "user-1",
-    created_at: new Date(Date.now() - 259200000).toISOString(),
-    updated_at: new Date(Date.now() - 86400000).toISOString(),
-    run_count: 1,
-    deliverables: [
-      { id: "d2", task_id: "5", title: "Customer Segment Analysis", type: "analysis", created_at: new Date(Date.now() - 86400000).toISOString() }
-    ],
-  },
-  {
-    id: "6",
-    organization_id: "org-1",
-    title: "Draft technical architecture for platform v2",
-    description: "Design the technical architecture for the next major platform iteration.",
-    status: "draft",
-    priority: "low",
-    created_by: "user-1",
-    created_at: new Date(Date.now() - 3600000).toISOString(),
-    updated_at: new Date(Date.now() - 3600000).toISOString(),
-    run_count: 0,
-    deliverables: [],
-  },
-];
 
 const STATUS_CONFIG: Record<TaskStatus, { label: string; icon: React.ComponentType<{ className?: string }>; color: string; badgeVariant: "default" | "secondary" | "success" | "warning" | "destructive" | "info" }> = {
   draft: { label: "Draft", icon: Clock, color: "text-slate-400", badgeVariant: "secondary" },
@@ -134,16 +43,17 @@ const PRIORITY_CONFIG = {
   low: "priority-low",
 };
 
-const AGENT_NAMES: Record<string, string> = {
-  "agent-market-research": "Market Researcher",
-  "agent-strategy": "Strategy Advisor",
-  "agent-finance": "Finance Analyst",
-  "agent-pm": "Product Manager",
-};
-
 const KANBAN_COLUMNS: TaskStatus[] = ["queued", "assigned", "running", "waiting_approval", "completed"];
 
-function TaskCard({ task, compact = false }: { task: Task; compact?: boolean }) {
+function TaskCard({
+  task,
+  agentNames,
+  compact = false,
+}: {
+  task: Task;
+  agentNames: Record<string, string>;
+  compact?: boolean;
+}) {
   const statusCfg = STATUS_CONFIG[task.status];
   const StatusIcon = statusCfg.icon;
 
@@ -175,7 +85,7 @@ function TaskCard({ task, compact = false }: { task: Task; compact?: boolean }) 
           </div>
           {task.assigned_agent_id && (
             <span className="text-[10px] text-slate-400">
-              {AGENT_NAMES[task.assigned_agent_id] || "Agent"}
+              {agentNames[task.assigned_agent_id] || "Agent"}
             </span>
           )}
         </div>
@@ -192,12 +102,43 @@ function TaskCard({ task, compact = false }: { task: Task; compact?: boolean }) 
 }
 
 export function TasksPage() {
+  const { orgId } = useOrg();
   const [view, setView] = useState<"list" | "kanban">("list");
   const [statusFilter, setStatusFilter] = useState<TaskStatus | "all">("all");
 
+  const { data: tasks, isLoading, isError } = useTasks(orgId ?? undefined);
+  const { data: orgAgents } = useOrgAgents(orgId ?? undefined);
+
+  const agentNames = useMemo(() => {
+    const map: Record<string, string> = {};
+    (orgAgents ?? []).forEach((a) => {
+      map[a.id] = a.name;
+    });
+    return map;
+  }, [orgAgents]);
+
+  const allTasks = tasks ?? [];
   const filtered = statusFilter === "all"
-    ? MOCK_TASKS
-    : MOCK_TASKS.filter((t) => t.status === statusFilter);
+    ? allTasks
+    : allTasks.filter((t) => t.status === statusFilter);
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-16 text-slate-400">
+        <Loader className="w-5 h-5 animate-spin mr-2" />
+        Loading tasks...
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="text-center py-16 text-slate-400">
+        <AlertTriangle className="w-8 h-8 mx-auto mb-2 opacity-40" />
+        <p className="text-sm">Couldn&apos;t load tasks. Try refreshing the page.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -239,6 +180,12 @@ export function TasksPage() {
 
       {view === "list" ? (
         <div className="space-y-2">
+          {filtered.length === 0 && (
+            <div className="text-center py-12 text-slate-400">
+              <Clock className="w-10 h-10 mx-auto mb-3 opacity-30" />
+              <p className="text-sm">No tasks yet. Create one to get your AI team started.</p>
+            </div>
+          )}
           {filtered.map((task) => {
             const statusCfg = STATUS_CONFIG[task.status];
             const StatusIcon = statusCfg.icon;
@@ -261,7 +208,7 @@ export function TasksPage() {
                     </div>
                     <div className="flex items-center gap-3 mt-0.5">
                       <span className="text-xs text-slate-500">
-                        {task.assigned_agent_id ? AGENT_NAMES[task.assigned_agent_id] || "Agent" : "Unassigned"}
+                        {task.assigned_agent_id ? agentNames[task.assigned_agent_id] || "Agent" : "Unassigned"}
                       </span>
                       <span className="text-xs text-slate-400">{formatRelativeTime(task.updated_at)}</span>
                       {task.deliverables.length > 0 && (
@@ -296,7 +243,7 @@ export function TasksPage() {
       ) : (
         <div className="flex gap-4 overflow-x-auto pb-4">
           {KANBAN_COLUMNS.map((col) => {
-            const colTasks = MOCK_TASKS.filter((t) => t.status === col);
+            const colTasks = allTasks.filter((t) => t.status === col);
             const cfg = STATUS_CONFIG[col];
             return (
               <div key={col} className="flex-shrink-0 w-72">
@@ -310,7 +257,7 @@ export function TasksPage() {
                 </div>
                 <div className="space-y-2">
                   {colTasks.map((task) => (
-                    <TaskCard key={task.id} task={task} compact />
+                    <TaskCard key={task.id} task={task} agentNames={agentNames} compact />
                   ))}
                   {colTasks.length === 0 && (
                     <div className="text-center py-6 text-xs text-slate-400 bg-white rounded-lg border border-dashed">

@@ -1,8 +1,7 @@
 import React from "react";
 import { Header } from "@/components/layout/header";
 import { TasksPage } from "@/components/tasks/tasks-page";
-import { Button } from "@/components/ui/button";
-import { Plus } from "lucide-react";
+import { NewTaskButton } from "@/components/tasks/new-task-button";
 
 export const metadata = { title: "Tasks & Projects" };
 
@@ -12,12 +11,7 @@ export default function Tasks() {
       <Header
         title="Tasks & Projects"
         subtitle="Manage delegated work and monitor agent execution"
-        actions={
-          <Button variant="emerald" size="sm">
-            <Plus className="w-4 h-4 mr-1.5" />
-            New Task
-          </Button>
-        }
+        actions={<NewTaskButton />}
       />
       <div className="flex-1 overflow-y-auto p-6">
         <TasksPage />
