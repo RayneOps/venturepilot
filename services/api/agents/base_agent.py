@@ -35,6 +35,14 @@ class AgentState(TypedDict):
     checkpoint: Optional[dict]
 
 
+NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1"
+NVIDIA_MODELS = {
+    "fast": "meta/llama-3.2-11b-vision-instruct",
+    "standard": "meta/llama-3.2-11b-vision-instruct",
+    "deep": "meta/llama-3.2-90b-vision-instruct",
+}
+
+
 def get_llm_for_workload(workload: str, provider_override: Optional[str] = None):
     """Get the appropriate LLM based on workload type."""
     from langchain_anthropic import ChatAnthropic
@@ -56,8 +64,17 @@ def get_llm_for_workload(workload: str, provider_override: Optional[str] = None)
         if settings.openai_api_key:
             return ChatOpenAI(model="gpt-4o", api_key=settings.openai_api_key)
 
+    # NVIDIA NIM exposes an OpenAI-compatible endpoint, so it reuses ChatOpenAI
+    # with a different base_url rather than needing its own client library.
+    if settings.nvidia_api_key:
+        return ChatOpenAI(
+            model=NVIDIA_MODELS.get(workload, NVIDIA_MODELS["standard"]),
+            api_key=settings.nvidia_api_key,
+            base_url=NVIDIA_BASE_URL,
+        )
+
     raise RuntimeError(
-        "No AI provider configured. Add ANTHROPIC_API_KEY or OPENAI_API_KEY to .env"
+        "No AI provider configured. Add ANTHROPIC_API_KEY, OPENAI_API_KEY, or NVIDIA_API_KEY to .env"
     )
 
 

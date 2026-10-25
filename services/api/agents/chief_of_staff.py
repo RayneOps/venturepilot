@@ -49,7 +49,7 @@ async def run_chief_of_staff(
     Run the Chief of Staff agent to process a founder request.
     Returns a structured response with delegated tasks and plan.
     """
-    if not (settings.anthropic_api_key or settings.openai_api_key):
+    if not (settings.anthropic_api_key or settings.openai_api_key or settings.nvidia_api_key):
         return {
             "status": "blocked",
             "error": "No AI provider configured. Please add API keys in Settings → Integrations.",
